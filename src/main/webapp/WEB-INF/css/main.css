@@ -23,6 +23,14 @@ a {
   max-width: 1920px;
   margin: 0 auto;
 }
+.druid-unavailable #map,
+.druid-unavailable #channelChart,
+.druid-unavailable #salesChart,
+.druid-unavailable #statusChart,
+.druid-unavailable #completedChart,
+.druid-unavailable #trendChart {
+  visibility: hidden;
+}
 .header {
   height: 5rem;
   line-height: 1;

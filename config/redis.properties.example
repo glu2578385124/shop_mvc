@@ -1,0 +1,6 @@
+# Copy outside the repository, for example to ~/.shop_mvc/redis.properties.
+# Start the SSH tunnel before running the local application.
+host=127.0.0.1
+port=16379
+timeout=10000
+# Set REDIS_PASSWORD or add password=<your password> in the private copy.

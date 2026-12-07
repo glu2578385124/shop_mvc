@@ -24,7 +24,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     private Logger logger = LoggerFactory.getLogger(getClass());
 
-    RedisUtil client = RedisUtil.build("hadoop-13", 6379);
+    RedisUtil client = RedisUtil.build();
 
     // 游客指标
     private static final String QUOTA_VISITOR = "quota_visitor";

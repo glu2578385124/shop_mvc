@@ -229,6 +229,12 @@ function channelChart(dataes) {
 
 
 function rateChart(dataes) {
+	  dataes = dataes.slice().sort(function (a, b) {
+	      return Number(a.value) - Number(b.value);
+	  });
+	  $('.rate .data .item').each(function (index) {
+	      $(this).text(dataes[index].value);
+	  });
 	  var funnel = echarts.init(document.getElementById('rateChart'));
 
 	  var option = {

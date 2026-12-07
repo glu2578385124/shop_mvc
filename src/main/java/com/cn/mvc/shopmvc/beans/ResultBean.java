@@ -24,6 +24,15 @@ public class ResultBean implements Serializable {
     private WeekOrderFinish weekOrderFinish;
     private Top4sale top4sale;
     private List<ArrayList<ChinaMap>> chinaMap;
+    private boolean druidAvailable = true;
+
+    public boolean isDruidAvailable() {
+        return druidAvailable;
+    }
+
+    public void setDruidAvailable(boolean druidAvailable) {
+        this.druidAvailable = druidAvailable;
+    }
 
     public ResultBean() {
         super();

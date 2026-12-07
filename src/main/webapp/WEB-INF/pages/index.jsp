@@ -17,7 +17,7 @@
 		<div class="header">
 			<span class="logo">xxxx</span>
 			<h2>实时数据仓库可视化平台</h2>
-			<span class="title">xxx</span>
+			<span class="title druid-status" role="status" aria-live="polite"></span>
 		</div>
 		<!-- 主体部分 -->
 		<div class="body">
@@ -32,10 +32,10 @@
 					<h3>漏斗转化分析</h3>
 					<div class="chart" id="rateChart"></div>
 					<div class="data">
-						<div class="item">200</div>
-						<div class="item">500</div>
-						<div class="item">2000</div>
-						<div class="item">10000</div>
+						<div class="item">—</div>
+						<div class="item">—</div>
+						<div class="item">—</div>
+						<div class="item">—</div>
 					</div>
 				</div>
 				<!-- 订单完成率 -->
@@ -48,9 +48,9 @@
 				<!-- 地图 -->
 				<div class="order">
 					<div class="caption">
-						<span>本月订单数: <strong>846489</strong>单</span>
-						<span style="margin:0 34px">本周订单数: <strong>145628</strong>单</span>
-						<span>今日订单数: <strong>49874</strong>单</span>
+						<span>本月订单数: <strong>—</strong>单</span>
+						<span style="margin:0 34px">本周订单数: <strong>—</strong>单</span>
+						<span>今日订单数: <strong>—</strong>单</span>
 					</div>
 					<div class="chart" id="map"></div>
 					<!-- 其它 -->
@@ -64,14 +64,14 @@
 					<div class="data">
 						<div class="item">
 							<h5>本月总销售额</h5>
-							<span>7</span><span>3</span><span>5</span><span>7</span><span>4</span>
-							<span>7</span><span>3</span><span>0</span><span>0</span><span>0</span>
+							<span>—</span><span>—</span><span>—</span><span>—</span><span>—</span>
+							<span>—</span><span>—</span><span>—</span><span>—</span><span>—</span>
 							<span>元</span>
 						</div>
 						<div class="item">
 							<h5>今日总销售额</h5>
-							<span>7</span><span>3</span><span>5</span><span>7</span><span>4</span>
-							<span>7</span><span>3</span><span>0</span><span>0</span><span>0</span>
+							<span>—</span><span>—</span><span>—</span><span>—</span><span>—</span>
+							<span>—</span><span>—</span><span>—</span><span>—</span><span>—</span>
 							<span>元</span>
 						</div>
 					</div>
@@ -118,6 +118,13 @@
 		        success: function(data){
 		        	userChart(data.visitor);
 		          	rateChart(data.convert);
+					var unavailable = data.druidAvailable === false;
+					$('.viewport').toggleClass('druid-unavailable', unavailable);
+					$('.druid-status').text(unavailable ? '订单/销售数据源（Druid）暂不可用' : '');
+					if (unavailable) {
+						$('.caption strong, .sales .data .item span:not(:last-child)').text('—');
+						return;
+					}
 		          	channelChart(data.weekSale);
 		          	salesChart(data.sales);
 		          	statusChart(data.top8orderNum);

@@ -6,6 +6,7 @@ import com.cn.mvc.shopmvc.beans.ResultBean;
 import com.cn.mvc.shopmvc.service.DashboardService;
 import com.cn.mvc.shopmvc.utils.AreaUtil;
 import com.cn.mvc.shopmvc.utils.JsonUtil;
+import com.cn.mvc.shopmvc.utils.DruidHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 
 import javax.annotation.Resource;
 import java.io.PrintWriter;
+import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +31,15 @@ public class DashboardController {
 
     @Resource
     private DashboardService service;
+
+    protected boolean isDruidAvailable() {
+        try (Connection connection = new DruidHelper().getConnection()) {
+            return connection != null;
+        } catch (Exception failure) {
+            logger.warn("Druid connection unavailable; returning Redis metrics only", failure);
+            return false;
+        }
+    }
 
     /**
      *
@@ -46,6 +57,14 @@ public class DashboardController {
         List<Map<String, String>> dau = service.dau();
         // 转化率
         List<Map<String, String>> convert = service.convert();
+        resultBean.setVisitor(dau);
+        resultBean.setConvert(convert);
+        // A stopped order source is unavailable, not a successful query returning zero.
+        if (!isDruidAvailable()) {
+            resultBean.setDruidAvailable(false);
+            pw.write(JsonUtil.obj2Json(resultBean));
+            return;
+        }
         // 周销售环比分析
         Map<String, Object> weekSale = service.weekSale();
         // 日订单数
@@ -71,10 +90,6 @@ public class DashboardController {
 //     // Top4地区销售排行
         Map<Integer, Double> top4AreaSale = service.top4AreaSale();
 
-        // 封装UV、PV、访客数指标
-        resultBean.setVisitor(dau);
-        // 封装转化率指标
-        resultBean.setConvert(convert);
         // 封装周销售环比分析指标
         resultBean.setWeekSale(new ResultBean.WeekSale((List<String>) weekSale.get("twd"), (List<Integer>) weekSale.get("tw"), (List<Integer>) weekSale.get("lw")));
         // 封装订单数（日、周、月订单数）指标

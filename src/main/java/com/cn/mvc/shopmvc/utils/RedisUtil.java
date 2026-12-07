@@ -5,9 +5,16 @@ import redis.clients.jedis.JedisPool;
 import redis.clients.jedis.JedisPoolConfig;
 
 import java.io.Serializable;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -28,7 +35,11 @@ public class RedisUtil implements Serializable {
     }
 
     public static RedisUtil build() {
-        return build(host, port, timeout);
+        Properties settings = loadSettings();
+        return build(setting(settings, "host", "REDIS_HOST", host),
+                Integer.parseInt(setting(settings, "port", "REDIS_PORT", String.valueOf(port))),
+                Integer.parseInt(setting(settings, "timeout", "REDIS_TIMEOUT", String.valueOf(timeout))),
+                setting(settings, "password", "REDIS_PASSWORD", null));
     }
 
     public static RedisUtil build(String host, int port) {
@@ -36,6 +47,31 @@ public class RedisUtil implements Serializable {
     }
 
     public static RedisUtil build(String host, int port, int timeout) {
+        return build(host, port, timeout, setting(loadSettings(), "password", "REDIS_PASSWORD", null));
+    }
+
+    private static Properties loadSettings() {
+        String configured = System.getProperty("redis.config.file");
+        if (configured == null || configured.trim().isEmpty()) configured = System.getenv("REDIS_CONFIG_FILE");
+        boolean explicit = configured != null && !configured.trim().isEmpty();
+        Path path = explicit ? Paths.get(configured) : Paths.get(System.getProperty("user.home"), ".shop_mvc", "redis.properties");
+        Properties settings = new Properties();
+        if (explicit || Files.exists(path)) {
+            try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                settings.load(reader);
+            } catch (IOException error) {
+                throw new IllegalStateException("无法读取 Redis 外部配置文件：" + path, error);
+            }
+        }
+        return settings;
+    }
+
+    private static String setting(Properties settings, String key, String environment, String fallback) {
+        String value = System.getenv(environment);
+        return value != null && !value.isEmpty() ? value : settings.getProperty(key, fallback);
+    }
+
+    private static RedisUtil build(String host, int port, int timeout, String password) {
         JedisPoolConfig config = new JedisPoolConfig();
         config.setMaxTotal(1024);
         config.setMaxIdle(10);
@@ -47,7 +83,7 @@ public class RedisUtil implements Serializable {
         if (jedisPool == null) {
             synchronized (RedisUtil.class) {
                 if (jedisPool == null) {
-                    jedisPool = new JedisPool(config, host, port, timeout);
+                    jedisPool = new JedisPool(config, host, port, timeout, password);
                 }
             }
         }
@@ -404,14 +440,7 @@ public class RedisUtil implements Serializable {
     }
 
     public static void main(String[] args) {
-        JedisPoolConfig config = new JedisPoolConfig();
-        config.setMaxTotal(1024);
-        config.setMaxIdle(10);
-        config.setMaxWaitMillis(1000);
-        config.setTestOnBorrow(true);
-        config.setTestOnReturn(true);
-        jedisPool = new JedisPool(config, "hadoop-13", 6379, 10000);
-        Jedis client = jedisPool.getResource();
+        Jedis client = RedisUtil.build().getClient();
 //  System.out.println(client.get("q_visitor"));
 //  System.out.println(client.mget("q_visitor"));
         System.out.println(client.keys("*"));
