@@ -54,6 +54,13 @@ function statusChart(dataes) {
 function userChart(data) {
     var bar = echarts.init(document.getElementById('userChart'));
     var option = {
+        title: {
+            text: data.length && data.every(function (item) { return Number(item.value) === 0; })
+                ? '今日暂无访客记录' : '',
+            left: 'center',
+            top: 'middle',
+            textStyle: {color: '#feffff', fontSize: 14, fontWeight: 'normal'}
+        },
         tooltip: {
             trigger: 'item'
         },
@@ -113,6 +120,7 @@ function userChart(data) {
             {
                 type:'bar',
                 barWidth: '50%',
+                label: {show: true, position: 'top', color: '#feffff', fontSize: 12},
                 itemStyle: {
                     color: {
                         type: 'linear',
@@ -446,7 +454,10 @@ function orderChart(dat) {
         "广东省": [113.12244, 23.009505],
         "广西壮族自治区": [108.479, 23.1152],
         "海南省": [110.3893, 19.8516],
-        '上海市': [121.4648, 31.2891]
+        '上海市': [121.4648, 31.2891],
+        '香港特别行政区': [114.1694, 22.3193],
+        '澳门特别行政区': [113.5439, 22.1987],
+        '台湾省': [121.0254, 23.5986]
     }
     var chinaDatas = [
             [
@@ -511,6 +522,18 @@ function orderChart(dat) {
             ]
         ]
     
+        var points = [];
+        (dat || []).forEach(function (row) {
+            var region = row && row[0];
+            if (!region || region.value == null) return;
+            var coordinates = chinaGeoCoordMap[region.name];
+            var count = Number(region.value);
+            if (!coordinates || !isFinite(count) || count < 0) return;
+            points.push({name: region.name, value: coordinates.concat([count])});
+        });
+        var maxCount = points.reduce(function (max, point) {
+            return Math.max(max, point.value[2]);
+        }, 1);
         var option = {
             visualMap: { //图例值控制
                 type: 'piecewise',
@@ -519,13 +542,16 @@ function orderChart(dat) {
                 right: '0',
                 top: 'middle',
                 min: 0,
-                max: 1000,
+                max: maxCount,
+                dimension: 2,
+                seriesIndex: 0,
                 inRange: {
                     symbol: 'circle',
                     color: ['#ff0014', '#ff8900', '#fb00ff', '#00ffe4', '#00ff06']
                 },
                 itemWidth: 12,
-                itemHeigth: 12,
+                outOfRange: {opacity: 1},
+                itemHeight: 12,
                 calculable: true,
                 formatter: '',
                 color: ['#ff0014', '#ff8900', '#fb00ff', '#00ffe4', '#00ff06']
@@ -552,33 +578,12 @@ function orderChart(dat) {
             },
             series: [
                 {
-                    type: 'effectScatter',
+                    type: 'scatter',
                     coordinateSystem: 'geo',
                     zlevel: 2,
                     symbol: 'circle',
-                    symbolSize: function(val) {
-                        return 3 + val[2] / 400;
-                    },
-                    data: dat.map(function(dataItem) {
-                    	var kv = dataItem[0];
-                    	console.log('=======')
-                    	console.log(kv.name)
-                    	console.log(kv.value)
-                    	console.log(chinaGeoCoordMap[kv.name])
-                    	console.log('=======')
-                    	if(kv == null || kv.name == null || kv.value == null) {
-                    		return {name:null,value:[]}
-                    	}
-                    	var arr = chinaGeoCoordMap[kv.name];
-                    	if(arr == null) {
-                    		return {name:null,value:[]}
-                    	}
-                		var tmp = {
-                	            name: kv.name,
-                	            value: chinaGeoCoordMap[kv.name].concat([kv.value])
-                	        };
-                	        return tmp;
-                	    })
+                    symbolSize: 10,
+                    data: points
                 }
             ]
         }

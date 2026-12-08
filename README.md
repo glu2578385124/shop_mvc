@@ -132,7 +132,7 @@ Redis 配置文件路径优先级：`-Dredis.config.file=...` → `REDIS_CONFIG_
 | `shop:pv` | Hash | PV，field 为日期字符串 |
 | `quota_convert` | String | 漏斗转化 JSON，使用 `bn`、`cn`、`on`、`pn` 字段 |
 
-`DashboardServiceImpl.dau()` 当前将查询日期固定为 **`20191016`**。接入实际数据时，应修改为数据对应日期或恢复代码中注释的当天日期计算逻辑，否则可能查不到指标。
+`DashboardServiceImpl.dau()` 按 **Asia/Shanghai 当天日期**读取 PV/UV/IP；当天尚无访问时三个指标均返回 0，不再读取固定演示日期。
 
 ### Druid
 
@@ -176,7 +176,7 @@ $data.orderNum
 
 - `druidAvailable=false`：先检查本机 `18888` 隧道、服务器 Druid 服务和 Tomcat 控制台的连接错误。
 - `druidAvailable=true`：连接检查成功；仍需确认业务 SQL 无异常、数据源存在、查询时间范围内有记录。服务层部分查询会捕获异常后返回零值，不能仅凭这个字段判断所有指标正确。
-- 访客缺失或不全：检查 Redis 密码、`16379` 隧道、Hash 类型及 `20191016` 字段。Redis 隧道脚本提示 SSH 已监听，只证明端口有 SSH 进程，不代表 Redis 已认证或键存在。
+- 访客缺失或不全：检查 Redis 密码、`16379` 隧道、Hash 类型及 当天 `yyyyMMdd` 字段。Redis 隧道脚本提示 SSH 已监听，只证明端口有 SSH 进程，不代表 Redis 已认证或键存在。
 - 漏斗存在不代表 Redis 一定连接成功：当前 `convert()` 在键不存在或读取失败时会返回演示数据。真实业务必须核验 `quota_convert` 的写入来源。
 
 如需单独检查 Redis，可在装有 `redis-cli` 的可信终端使用支持隐藏输入的认证方式；不要把密码写在命令行、截图或仓库中。浏览器 Network 中还应确认 `/dashboard/list` 返回 JSON、`/res/` 下脚本和样式没有 404。
@@ -208,11 +208,13 @@ $data.orderNum
 
 ## 数据范围与验证
 
-访客数据日期仍为 `20191016`，与当前 Redis Hash 中的实际日期字段一致；切换为当天日期前，应先准备对应日期的数据。Druid 数据使用各 SQL 中的时间范围，可能与 Redis 示例数据日期不同。
+访客数据使用 Asia/Shanghai 当天的 `yyyyMMdd` 日期字段。先启动 FlinkActionTask，再向 click_log 写入当天访问事件；订单生成器不会产生访问事件。历史演示日期的数据不会作为当天访客显示。
 
-周曲线按固定日期轴对齐，无记录的日期补 0；上周没有记录时返回 7 个零值。小时销售额查询 Druid `CURRENT_DATE` 对应的一整天，并返回 24 个小时点。Top4 销售额保留 SQL 返回的排名顺序。
+访客三项均为 0 时，图表显示“今日暂无访客记录”及数值标签；这需要核对当天点击日志和访客写入任务，不能靠刷新页面产生访客。地图每个地区只显示一个固定 10 像素圆点，不显示涟漪，也不按订单量放大。色阶上限随接口数据变化，按订单数量着色，包含香港、澳门坐标，避免数量超过固定上限后标点消失。
 
-页面部分“今日 / 本周 / 本月”标题沿用了课程样例，而 SQL 混用滚动时间窗口：订单数分别取近 1 天、7 天、30 天，销售额分别取近 1 天和 1 个月；它们不等同于自然日、自然周、自然月。小时图按 `CURRENT_DATE` 查询。排查跨日和少数日期缺失时，应核对 Druid SQL 会话、JVM、服务器时区及 `__time`，不能仅修改前端标题或将历史记录日期改成今天来填图。
+周曲线按固定日期轴对齐，无记录的日期补 0；上周没有记录时返回 7 个零值。小时销售额查询上海业务日期对应的一整天，并返回 24 个小时点。Top4 销售额保留 SQL 返回的排名顺序。
+
+今日订单、今日销售、小时销售、地区订单、Top8 地区及 Top4 销售统一查询上海业务日期当天 00:00 到次日 00:00，包含起点、排除终点。周订单数仍取近 7 天，月订单数取近 30 天，月销售额取近 1 个月，它们不等同于自然周、自然月。当前摄取将无时区的本地 `createTime` 文本按 UTC 墙上时间保存，因此 JDBC 显式使用 UTC，并由 Java 生成上海日期的文本边界。后续若改为真实 UTC 时间戳，必须同步调整查询边界。排查跨日数据时应核对摄取格式、SQL 会话时区及 `__time`，不能将历史记录日期改成今天来填图。
 
 数据生成和写入属于单独的数仓工程，主要链路为：
 
@@ -224,12 +226,33 @@ $data.orderNum
 
 完整展示当天数据需要上游任务运行并写入当天时间戳。重复同一 GUID/IP 的日志可以增加 PV，但不会相应增加 UV/IP；只启动订单生成器也不会生成点击日志。本仓库不包含一键启动全部集群或生成全部指标的脚本。
 
+### 从生成数据到大屏自动更新
+
+1. 先确认 MySQL、Canal Server、Kafka、HBase、Redis、Druid 服务和维度数据已准备好；开启本机 Redis/Druid 隧道。
+2. 在数仓工程运行 `com.cn.tz16.warehouse.canal.ClusterCanalClient` 和 `com.cn.tz16.warehouse.realtime.apps.FlinkWideTest`，并确认 Druid 的 `dws_od` supervisor 为 `RUNNING`。需要访客指标时另外运行 `com.cn.tz16.warehouse.realtime.apps.FlinkActionTask`。同一条链路只保留一份预期任务，已有任务运行时不要重复启动。
+3. 启动本项目 Tomcat，打开 `http://localhost:8080/hello` 并保持页面开启。
+4. 最后运行订单生成器。下面是本机 PowerShell 示例，使用 JDK 8，在数仓工程根目录执行；参数 `3` 最多尝试插入 2 条订单及各自明细，会实际写入数据库。
+
+   ```powershell
+   Set-Location D:\IDEA_project\warehouse_root
+   java -cp .\shop_realtime\target\shop_realtime-1.0-SNAPSHOT.jar com.cn.tz16.warehouse.realtime.utils.DataGenerator 3
+   ```
+
+5. 新订单经 Canal → Kafka `canal_test` → Flink → Kafka `dws_od` → Druid 后，由指标接口读取。浏览器在每次 `/dashboard/list` 请求完成后等待 1 秒，再请求下一次并更新图表；端到端延迟还包含 Flink 窗口、Druid 摄取和接口查询耗时。
+
+生成器是有限条数任务，结束后不会继续产生新订单。订单生成器不产生点击日志，UV/IP/PV 需要当天 `click_log` 事件经访客任务写入 Redis。仅刷新浏览器不会生成新的业务数据。
+
+检查自动更新时，在浏览器开发者工具 Network 中筛选 `dashboard/list`，应看到页面持续发起请求。若接口返回值变化而图表不动，检查 Console 的脚本异常；若接口也不变化，检查生成器和上游任务。页面主脚本带文件修改时间版本参数，部署更新后重新加载页面会获取对应版本。
+
 Java 回归测试通过 `mvn test` 执行；页面轮询的防重叠测试需要 Node.js：
 
 ```shell
 node src/test/js/dashboard-polling.test.js
 node src/test/js/dashboard-data.test.js
 node src/test/js/dashboard-availability.test.js
+node src/test/js/dashboard-map.test.js
+node src/test/js/dashboard-map-render.test.js
+node src/test/js/dashboard-taiwan-map.test.js
 ```
 
 ## 常见问题
@@ -248,3 +271,17 @@ node src/test/js/dashboard-availability.test.js
 | 修改 JSP 后仍显示旧内容 | 重新执行 Artifact 构建并更新部署；Maven 打包后需要让 Tomcat 加载新的 WAR |
 
 源码和资源位于 `src/`，构建输出位于 `target/`。`.idea/` 和 `target/` 已加入 `.gitignore`，本机服务器配置和构建产物不会随源码提交。`config/*.example` 仅为模板；实际 Redis 密码、SSH 私钥和服务器备份均应留在仓库外。
+
+## 2026-12-08 今日指标恢复
+
+今日订单、日销售、小时销售及地区今日指标统一按 Asia/Shanghai 当天 00:00 到次日 00:00 查询，排除昨天的数据。当前 Druid 将 createTime 本地文本按 UTC 墙上时间解析，JDBC 显式使用 UTC，并由 Java 生成上海业务日期边界；若调整摄取时间格式或时区，需要同步修改查询。
+
+遇到页面不更新，除检查 dashboard/list 是否成功，还要确认 Druid supervisor 处于 RUNNING；连接可用但采集 SUSPENDED 时，只会显示旧数据。订单 Flink 作业退出也会阻断后续数据。恢复后已验证接口持续增长，回归测试覆盖日期边界、访客读取、地区映射、排行保留、地图标点和前端轮询。历史积压存在重复累计，当前数量尚未完成按订单号去重对账。
+
+### Top4 地区条目不足
+
+Top4 保留按销售额排序后的四项。地区ID缺少 AreaUtil 名称映射时保留该项及金额，显示为“未知地区（ID）”，避免排行条目被跳过后只剩三项。已按 MySQL shop.areas 修正全部业务编号，34 为澳门特别行政区，35 为台湾省，36 为安庆市（父级 3 为安徽省）；1 在数据库中没有记录。新造数使用省级 ID 2–35；历史无效 ID 保留未知标识。不能将行政区划代码、业务ID和展示列表序号混用。
+
+### 地图与资源更新
+
+地图颜色范围随实际订单数调整，香港、澳门、台湾省均有对应坐标；异常地区数据会被过滤。访客全部为 0 时明确显示暂无记录，JavaScript 资源版本号随打包产物更新，部署后刷新页面以加载新脚本。

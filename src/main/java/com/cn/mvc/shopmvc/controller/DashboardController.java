@@ -142,10 +142,9 @@ public class DashboardController {
         List<Double> valueArr = new ArrayList<Double>();
         top4AreaSale.forEach((k, v) -> {
             AreaBean areaBean = areaMaps.get(k.longValue());
-            if (null != areaBean) {
-                areaArr.add(areaBean.getName());
-                valueArr.add(v);
-            }
+            // Retain the ranked amount even when its region name is not configured.
+            areaArr.add(areaBean != null ? areaBean.getName() : "未知地区（" + k + "）");
+            valueArr.add(v);
         });
         resultBean.setTop4sale(new ResultBean.Top4sale(areaArr, valueArr));
         // 返回数据到前端页面

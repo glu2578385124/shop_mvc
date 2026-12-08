@@ -20,6 +20,7 @@ public class DruidHelper {
 
     public DruidHelper() {
         conf.setProperty("httpclient_impl", DruidHttpClient.class.getName());
+        conf.setProperty("sqlTimeZone", "UTC");
     }
 
     private static String loadUrl() {

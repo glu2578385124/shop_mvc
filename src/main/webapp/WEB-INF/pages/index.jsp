@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <%@ page import="java.util.Date" %>
 <%@ page contentType="text/html;charset=UTF-8" language="java" isELIgnored="false" %>
+<%
+    long mainScriptVersion = application.getResource("/WEB-INF/js/main.js").openConnection().getLastModified();
+%>
 <html lang="cn">
 <head>
 	<title>实时数据仓库可视化平台</title>
@@ -9,7 +12,7 @@
 	<script src="${pageContext.request.contextPath}/res/js/jquery-1.11.0.min.js"></script>
 	<script src="${pageContext.request.contextPath}/res/js/echarts.js"></script>
 	<script src="${pageContext.request.contextPath}/res/js/china.js"></script>
-	<script src="${pageContext.request.contextPath}/res/js/main.js"></script>
+	<script src="${pageContext.request.contextPath}/res/js/main.js?v=<%= mainScriptVersion %>"></script>
 </head>
 <body>
 	<div class="viewport" id="viewport">

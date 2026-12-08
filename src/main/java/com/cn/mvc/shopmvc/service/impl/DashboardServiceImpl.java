@@ -14,6 +14,8 @@ import org.springframework.util.StringUtils;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 
 /**
@@ -43,6 +45,14 @@ public class DashboardServiceImpl implements DashboardService {
         return result;
     }
 
+    // Existing ingestion stores local createTime text as a UTC wall-clock timestamp.
+    // Derive the business calendar date in Shanghai, then compare in that same convention.
+    private static String todayWhere() {
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        return "WHERE \"__time\" >= TIMESTAMP '" + today + " 00:00:00'"
+                + " AND \"__time\" < TIMESTAMP '" + today.plusDays(1) + " 00:00:00'";
+    }
+
     //PV、UV、IP指标
     public List<Map<String, String>> dau() {
         List<Map<String, String>> userChartDataes = new ArrayList<Map<String, String>>();
@@ -50,23 +60,22 @@ public class DashboardServiceImpl implements DashboardService {
         try {
             //visitorJsonStr = client.get(QUOTA_VISITOR);
             // 获取今日的PV、UV、IP
-            //SimpleDateFormat simpleDateFormat = new SimpleDateFormat("yyyyMMdd");
-            //String currentDate = simpleDateFormat.format(new Date());
-            String currentDate = "20191016";
+            String currentDate = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"))
+                    .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
 
-            String uv = client.hGet("shop:uv", currentDate).toString();
+            String uv = Objects.toString(client.hGet("shop:uv", currentDate), "0");
             userChartDataes.add(new HashMap<String, String>() {{
                 put("name", "UV");
                 put("value", uv);
             }});
 
-            String ip = client.hGet("shop:ip", currentDate).toString();
+            String ip = Objects.toString(client.hGet("shop:ip", currentDate), "0");
             userChartDataes.add(new HashMap<String, String>() {{
                 put("name", "ip");
                 put("value", ip);
             }});
 
-            String pv = client.hGet("shop:pv", currentDate).toString();
+            String pv = Objects.toString(client.hGet("shop:pv", currentDate), "0");
             userChartDataes.add(new HashMap<String, String>() {{
                 put("name", "PV");
                 put("value", pv);
@@ -146,7 +155,7 @@ public class DashboardServiceImpl implements DashboardService {
             put("16", 0d); put("17", 0d); put("18", 0d); put("19", 0d); put("20", 0d); put("21", 0d); put("22", 0d); put("23", 0d);
         }};
 
-        String sql = "SELECT EXTRACT(HOUR FROM \"__time\") AS \"curHour\",SUM(\"totalMoney\") AS \"curHourSales\" FROM \"dws_od\" WHERE \"__time\" >= CURRENT_DATE AND \"__time\" < CURRENT_DATE + INTERVAL '1' DAY GROUP BY EXTRACT(HOUR FROM \"__time\")";
+        String sql = "SELECT EXTRACT(HOUR FROM \"__time\") AS \"curHour\",SUM(\"totalMoney\") AS \"curHourSales\" FROM \"dws_od\" " + todayWhere() + " GROUP BY EXTRACT(HOUR FROM \"__time\")";
 
         // 实例化Druid JDBC连接
         DruidHelper helper = new DruidHelper();
@@ -170,7 +179,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     public String daySale() {
         long sale = 0;
-        String sql = "SELECT SUM(\"totalMoney\") AS \"curMonthSales\" FROM \"dws_od\" WHERE \"__time\" >= CURRENT_TIMESTAMP - INTERVAL '1' DAY";
+        String sql = "SELECT SUM(\"totalMoney\") AS \"curMonthSales\" FROM \"dws_od\" " + todayWhere();
         // 实例化Druid JDBC连接
         DruidHelper helper = new DruidHelper();
         Connection connection = null;
@@ -296,7 +305,7 @@ public class DashboardServiceImpl implements DashboardService {
     //日销售数
     public long dayOrderNum() {
         long result = 0;
-        String sql = "SELECT SUM(\"count\") FROM \"dws_od\" WHERE \"__time\" >= CURRENT_TIMESTAMP - INTERVAL '1' DAY";
+        String sql = "SELECT SUM(\"count\") FROM \"dws_od\" " + todayWhere();
         // 实例化Druid JDBC连接
         DruidHelper helper = new DruidHelper();
         Connection connection = null;
@@ -374,7 +383,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     public Map<Integer, Long> areaOrderNum() {
         Map<Integer, Long> result = new HashMap<Integer, Long>();
-        String sql = "SELECT areaId,SUM(\"count\") FROM \"dws_od\" WHERE \"__time\" >= CURRENT_TIMESTAMP - INTERVAL '1' DAY GROUP BY \"areaId\"";
+        String sql = "SELECT areaId,SUM(\"count\") FROM \"dws_od\" " + todayWhere() + " GROUP BY \"areaId\"";
         // 实例化Druid JDBC连接
         DruidHelper helper = new DruidHelper();
         Connection connection = null;
@@ -398,7 +407,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     public Map<Integer, Long> areaOrderState() {
         Map<Integer, Long> result = new HashMap<Integer, Long>();
-        String sql = "SELECT areaId, SUM(\"count\") as odn  FROM \"dws_od\" WHERE \"__time\" >= CURRENT_TIMESTAMP - INTERVAL '1' DAY GROUP BY \"areaId\" ORDER BY odn DESC limit 8";
+        String sql = "SELECT areaId, SUM(\"count\") as odn  FROM \"dws_od\" " + todayWhere() + " GROUP BY \"areaId\" ORDER BY odn DESC limit 8";
         // 实例化Druid JDBC连接
         DruidHelper helper = new DruidHelper();
         Connection connection = null;
@@ -459,7 +468,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     public Map<Integer, Double> top4AreaSale() {
         Map<Integer, Double> result = new LinkedHashMap<Integer, Double>();
-        String sql = "SELECT areaId, SUM(\"totalMoney\") as ta FROM \"dws_od\" WHERE \"__time\" >= CURRENT_TIMESTAMP - INTERVAL '1' DAY GROUP BY \"areaId\" ORDER BY ta DESC limit 4";
+        String sql = "SELECT areaId, SUM(\"totalMoney\") as ta FROM \"dws_od\" " + todayWhere() + " GROUP BY \"areaId\" ORDER BY ta DESC limit 4";
         // 实例化Druid JDBC连接
         DruidHelper helper = new DruidHelper();
         Connection connection = null;
