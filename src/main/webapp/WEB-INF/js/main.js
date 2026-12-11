@@ -538,7 +538,7 @@ function orderChart(dat) {
             visualMap: { //图例值控制
                 type: 'piecewise',
                 show: true,
-                inverse: true,
+                inverse: false,
                 right: '0',
                 top: 'middle',
                 min: 0,
@@ -547,14 +547,14 @@ function orderChart(dat) {
                 seriesIndex: 0,
                 inRange: {
                     symbol: 'circle',
-                    color: ['#ff0014', '#ff8900', '#fb00ff', '#00ffe4', '#00ff06']
+                    color: ['#00ff06', '#00ffe4', '#fb00ff', '#ff8900', '#ff0014']
                 },
                 itemWidth: 12,
                 outOfRange: {opacity: 1},
                 itemHeight: 12,
                 calculable: true,
                 formatter: '',
-                color: ['#ff0014', '#ff8900', '#fb00ff', '#00ffe4', '#00ff06']
+                color: ['#00ff06', '#00ffe4', '#fb00ff', '#ff8900', '#ff0014']
             },
             geo: {
                 map: 'china',

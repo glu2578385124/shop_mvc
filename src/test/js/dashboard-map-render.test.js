@@ -49,6 +49,28 @@ try {
     assert.strictEqual(chart.getModel().getSeriesByIndex(0).getData().count(), 0);
     context.orderChart(rows);
     assert.strictEqual(chart.getModel().getSeriesByIndex(0).getData().count(), 4);
+    const colorRows = [
+        [{name: '北京市', value: 100}], [{name: '河南省', value: 300}],
+        [{name: '香港特别行政区', value: 500}], [{name: '澳门特别行政区', value: 700}],
+        [{name: '台湾省', value: 1000}]
+    ];
+    context.orderChart(colorRows);
+    const colors = chart.getModel().getSeriesByIndex(0).getData();
+    const expected = ['rgba(0,255,6,1)', 'rgba(0,255,228,1)', 'rgba(251,0,255,1)', 'rgba(255,137,0,1)', 'rgba(255,0,20,1)'];
+    expected.forEach((color, index) => {
+        assert.strictEqual(colors.getItemVisual(index, 'color'), color,
+            'Order-count colors must match the legend: green is low, red is high');
+    });
+    const legend = chart.getViewOfComponentModel(chart.getModel().getComponent('visualMap'));
+    const legendItems = [];
+    legend.group.traverse(element => {
+        if (element.style && expected.includes(element.style.fill)) {
+            legendItems.push({color: element.style.fill, y: element.transform ? element.transform[5] : 0});
+        }
+    });
+    legendItems.sort((a, b) => a.y - b.y);
+    assert.deepStrictEqual(legendItems.map(item => item.color), expected.slice().reverse(),
+        'The top/high legend item must be red and the bottom/low item green');
     console.log('Bundled ECharts creates visible, positioned map symbols and restores them after refresh.');
 } finally {
     if (chart) chart.dispose();

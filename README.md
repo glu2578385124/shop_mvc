@@ -134,6 +134,12 @@ Redis 配置文件路径优先级：`-Dredis.config.file=...` → `REDIS_CONFIG_
 
 `DashboardServiceImpl.dau()` 按 **Asia/Shanghai 当天日期**读取 PV/UV/IP；当天尚无访问时三个指标均返回 0，不再读取固定演示日期。
 
+打开或刷新 `/hello` 会记录一次真实页面访问：PV 每次加 1，同一浏览器当天 UV 只加一次，同一连接来源 IP 当天 IP 只加一次。浏览器通过 `shop_visitor` Cookie 标识，Cookie 保留一年并设为 HttpOnly、SameSite=Lax；清除 Cookie 或使用另一浏览器会视为新访客。后台 `/dashboard/list` 自动查询、静态文件和 HEAD 请求均不计数。
+
+页面访问复用现有 Redis 配置，通过 Lua 原子执行累计和集合去重；当前指标包含大屏页面访问与原有上游点击事件。仅统计大屏页面访问时无需启动 FlinkActionTask。直接访问 localhost 时，所有本机浏览器通常使用同一回环 IP，因此换浏览器可能增加 UV 而不增加 IP，这是正常的。
+
+IP 默认取 Tomcat 实际连接来源，不直接信任客户端提供的 `X-Forwarded-For`。经反向代理部署时，应由管理员配置可信代理的来源地址处理，否则 IP 会体现代理地址。Redis 不可用时页面仍可打开，需恢复 Redis/隧道后才能正常累计；不会用演示数字代替失败的访问统计。
+
 ### Druid
 
 本机通过 SSH 隧道访问 Druid。先在另一个 PowerShell 窗口运行并保持窗口开启：
@@ -208,9 +214,9 @@ $data.orderNum
 
 ## 数据范围与验证
 
-访客数据使用 Asia/Shanghai 当天的 `yyyyMMdd` 日期字段。先启动 FlinkActionTask，再向 click_log 写入当天访问事件；订单生成器不会产生访问事件。历史演示日期的数据不会作为当天访客显示。
+访客数据使用 Asia/Shanghai 当天的 `yyyyMMdd` 日期字段。打开或刷新大屏会直接记录真实页面访问；需要接入课程点击日志时，另行启动 FlinkActionTask 并向 click_log 写入当天事件。订单生成器不会产生访问事件，历史演示日期的数据不会作为当天访客显示。
 
-访客三项均为 0 时，图表显示“今日暂无访客记录”及数值标签；这需要核对当天点击日志和访客写入任务，不能靠刷新页面产生访客。地图每个地区只显示一个固定 10 像素圆点，不显示涟漪，也不按订单量放大。色阶上限随接口数据变化，按订单数量着色，包含香港、澳门坐标，避免数量超过固定上限后标点消失。
+访客三项均为 0 时，图表显示“今日暂无访客记录”及数值标签；打开大屏后仍然为 0，应核对 Redis 连接、日期字段及服务端访问统计日志。地图每个地区只显示一个固定 10 像素圆点，不显示涟漪，也不按订单量放大。色阶上限随接口数据变化，按订单数量着色，包含香港、澳门坐标，避免数量超过固定上限后标点消失。
 
 周曲线按固定日期轴对齐，无记录的日期补 0；上周没有记录时返回 7 个零值。小时销售额查询上海业务日期对应的一整天，并返回 24 个小时点。Top4 销售额保留 SQL 返回的排名顺序。
 
@@ -221,7 +227,7 @@ $data.orderNum
 | 指标 | 上游链路 | 本项目读取位置 |
 | --- | --- | --- |
 | 订单、销售额、地区排名 | 订单生成器 → MySQL binlog → Canal → Kafka → Flink 宽表 → Kafka `dws_od` → Druid 摄取 | Druid `dws_od` |
-| PV / UV / IP | 点击日志 → Flume / Kafka `click_log` → Flink 访客指标计算 | Redis `shop:pv`、`shop:uv`、`shop:ip` |
+| PV / UV / IP | 大屏 GET `/hello` → Redis；课程点击日志另经 Flume / Kafka `click_log` → Flink | Redis `shop:pv`、`shop:uv`、`shop:ip` |
 | 漏斗 | 当前尚未确认完整业务写入任务；现有值及兜底可能是演示值 | Redis `quota_convert` |
 
 完整展示当天数据需要上游任务运行并写入当天时间戳。重复同一 GUID/IP 的日志可以增加 PV，但不会相应增加 UV/IP；只启动订单生成器也不会生成点击日志。本仓库不包含一键启动全部集群或生成全部指标的脚本。
@@ -229,7 +235,7 @@ $data.orderNum
 ### 从生成数据到大屏自动更新
 
 1. 先确认 MySQL、Canal Server、Kafka、HBase、Redis、Druid 服务和维度数据已准备好；开启本机 Redis/Druid 隧道。
-2. 在数仓工程运行 `com.cn.tz16.warehouse.canal.ClusterCanalClient` 和 `com.cn.tz16.warehouse.realtime.apps.FlinkWideTest`，并确认 Druid 的 `dws_od` supervisor 为 `RUNNING`。需要访客指标时另外运行 `com.cn.tz16.warehouse.realtime.apps.FlinkActionTask`。同一条链路只保留一份预期任务，已有任务运行时不要重复启动。
+2. 在数仓工程运行 `com.cn.tz16.warehouse.canal.ClusterCanalClient` 和 `com.cn.tz16.warehouse.realtime.apps.FlinkWideTest`，并确认 Druid 的 `dws_od` supervisor 为 `RUNNING`。需要课程点击日志的访客指标时另外运行 `com.cn.tz16.warehouse.realtime.apps.FlinkActionTask`；大屏自身的访问统计只需要 Redis。同一条链路只保留一份预期任务，已有任务运行时不要重复启动。
 3. 启动本项目 Tomcat，打开 `http://localhost:8080/hello` 并保持页面开启。
 4. 最后运行订单生成器。下面是本机 PowerShell 示例，使用 JDK 8，在数仓工程根目录执行；参数 `3` 最多尝试插入 2 条订单及各自明细，会实际写入数据库。
 
@@ -240,7 +246,7 @@ $data.orderNum
 
 5. 新订单经 Canal → Kafka `canal_test` → Flink → Kafka `dws_od` → Druid 后，由指标接口读取。浏览器在每次 `/dashboard/list` 请求完成后等待 1 秒，再请求下一次并更新图表；端到端延迟还包含 Flink 窗口、Druid 摄取和接口查询耗时。
 
-生成器是有限条数任务，结束后不会继续产生新订单。订单生成器不产生点击日志，UV/IP/PV 需要当天 `click_log` 事件经访客任务写入 Redis。仅刷新浏览器不会生成新的业务数据。
+生成器是有限条数任务，结束后不会继续产生新订单。订单生成器不产生点击日志；访问或刷新大屏会增加页面 PV，UV 和 IP 按当天去重规则增加。后台自动查询不会增加访问计数。
 
 检查自动更新时，在浏览器开发者工具 Network 中筛选 `dashboard/list`，应看到页面持续发起请求。若接口返回值变化而图表不动，检查 Console 的脚本异常；若接口也不变化，检查生成器和上游任务。页面主脚本带文件修改时间版本参数，部署更新后重新加载页面会获取对应版本。
 
@@ -254,6 +260,8 @@ node src/test/js/dashboard-map.test.js
 node src/test/js/dashboard-map-render.test.js
 node src/test/js/dashboard-taiwan-map.test.js
 ```
+
+可选的实际 Redis 并发测试执行 `mvn -Dtest=RedisPageVisitIntegrationTest -Dredis.visit.integration=true test`。它使用现有私有 Redis 配置，在唯一测试日期字段上验证去重、并发与跨日，最后只清理该测试的字段和集合；普通 `mvn test` 不连接服务器执行此项集成测试。
 
 ## 常见问题
 
@@ -284,4 +292,4 @@ Top4 保留按销售额排序后的四项。地区ID缺少 AreaUtil 名称映射
 
 ### 地图与资源更新
 
-地图颜色范围随实际订单数调整，香港、澳门、台湾省均有对应坐标；异常地区数据会被过滤。访客全部为 0 时明确显示暂无记录，JavaScript 资源版本号随打包产物更新，部署后刷新页面以加载新脚本。
+地图颜色范围随实际订单数调整，订单量由低到高依次为绿色、青色、紫红色、橙色、红色；右侧图例由上方红色“高”排列到下方绿色“低”，与标点实际含义一致。香港、澳门、台湾省均有对应坐标；异常地区数据会被过滤。访客全部为 0 时明确显示暂无记录，JavaScript 资源版本号随打包产物更新，部署后刷新页面以加载新脚本。

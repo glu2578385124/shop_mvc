@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -99,6 +100,18 @@ public class RedisUtil implements Serializable {
         try (Jedis connection = getClient()) {
             return command.apply(connection);
         }
+    }
+
+    /** Count one page request and deduplicate today's browser/IP in one Redis operation. */
+    public void recordPageView(String date, String visitorId, String ip) {
+        String script = "local pv = redis.call('HINCRBY', KEYS[1], ARGV[1], 1) "
+                + "if redis.call('SADD', KEYS[4], ARGV[2]) == 1 then "
+                + "redis.call('HINCRBY', KEYS[2], ARGV[1], 1) end "
+                + "if redis.call('SADD', KEYS[5], ARGV[3]) == 1 then "
+                + "redis.call('HINCRBY', KEYS[3], ARGV[1], 1) end return pv";
+        execute(jedis -> jedis.eval(script,
+                Arrays.asList("shop:pv", "shop:uv", "shop:ip", "shop:guid:" + date, "shop:ip:" + date),
+                Arrays.asList(date, visitorId, ip)));
     }
 
     public void close() {
