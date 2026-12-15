@@ -1,33 +1,20 @@
 package com.cn.mvc.shopmvc.controller;
 
-import com.cn.mvc.shopmvc.service.PageVisitService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
-import javax.annotation.Resource;
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
 
 /**
- * @author: KING
- * @description:
- * @Date:Created in 2020-09-16 20:20
+ * 大屏入口。
+ *
+ * 说明：UV/IP/PV 指标完全由实验指导书的任务24 原链路产出
+ * （click.sh → click.log → Flume → Kafka click_log → FlinkActionTask → Redis），
+ * 页面访问不再直接写入 shop:pv / shop:uv / shop:ip，避免污染原链路数据。
  */
 @Controller
 public class HelloController {
-    private final Logger logger = LoggerFactory.getLogger(getClass());
-
-    @Resource
-    private PageVisitService pageVisitService;
 
     @RequestMapping(path = "/hello")
-    public String sayHello(HttpServletRequest request, HttpServletResponse response){
-        try {
-            pageVisitService.recordPageView(request, response);
-        } catch (RuntimeException failure) {
-            logger.warn("Could not record dashboard page visit", failure);
-        }
+    public String sayHello() {
         return "index";
     }
 }
